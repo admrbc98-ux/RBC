@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#3E2723">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="RBC APPS">
+<title>RBC APPS</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<style>
+html,body{margin:0;height:100%;background:#3E2723;font-family:system-ui,sans-serif}
+body{box-sizing:border-box;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+iframe{border:0;width:100%;height:100%;display:block;background:#F5EFE6}
+#bar{position:fixed;left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:9;background:#C8963E;color:#2b1d19;border-radius:14px;padding:12px 14px;display:none;align-items:center;gap:10px;font-size:13.5px;box-shadow:0 8px 24px #0005}
+#bar b{flex:1}#bar button{border:0;border-radius:10px;padding:9px 14px;font-weight:600;background:#3E2723;color:#fff}
+#bar .x{background:none;color:#3E2723;padding:6px 8px}
+#izin{position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:11;background:#fff;color:#2b1d19;border-radius:14px;padding:12px 14px;display:none;gap:10px;align-items:center;font-size:13px;box-shadow:0 8px 24px #0006}
+#izin b{display:block;margin-bottom:2px}#izin button{border:0;border-radius:10px;padding:9px 14px;font-weight:600;background:#3E2723;color:#fff;white-space:nowrap}
+#off{position:fixed;inset:0;background:#3E2723;color:#F5EFE6;display:none;place-items:center;text-align:center;padding:24px;z-index:10}
+</style>
+</head>
+<body>
+<!-- GANTI dengan URL web app Apps Script Anda (berakhiran /exec) -->
+<iframe id="app" src="https://script.google.com/macros/s/AKfycbxNZ-vso5JlRIJXff_6fW4WxF7jXGrpXpp8qW0swHoaLTUWGYOST0tqPb7dBeV6Cq7hTQ/exec" allow="camera; microphone; geolocation; clipboard-write" title="RBC APPS"></iframe>
+<div id="bar"><b id="msg"></b><button id="ins">Install</button><button class="x" id="x" aria-label="Tutup">✕</button></div>
+<div id="izin"><div style="flex:1"><b id="iz_t"></b><span id="iz_m"></span></div><button id="iz_b">Izinkan</button></div>
+<div id="off"><div><h2>Tidak ada koneksi</h2><p>RBC APPS membutuhkan internet. Sambungkan lalu muat ulang.</p></div></div>
+<script>
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+const bar=document.getElementById('bar'),msg=document.getElementById('msg'),ins=document.getElementById('ins');
+let dp=null;const standalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone;
+const ditutup=()=>{try{return localStorage.getItem('rbc_pwa_x')}catch(e){}};
+document.getElementById('x').onclick=()=>{bar.style.display='none';try{localStorage.setItem('rbc_pwa_x','1')}catch(e){}};
+// Android/Chrome/Edge: tombol Install memakai beforeinstallprompt
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();dp=e;if(standalone||ditutup())return;msg.textContent='Pasang RBC APPS di perangkat Anda';ins.style.display='';bar.style.display='flex'});
+ins.onclick=async()=>{if(!dp)return;dp.prompt();await dp.userChoice;dp=null;bar.style.display='none'};
+addEventListener('appinstalled',()=>bar.style.display='none');
+// iOS Safari: tidak ada prompt otomatis, tampilkan petunjuk
+if(/iphone|ipad|ipod/i.test(navigator.userAgent)&&!standalone&&!ditutup()){msg.innerHTML='Untuk memasang: ketuk <b style="display:inline">Bagikan</b> lalu <b style="display:inline">Tambah ke Layar Utama</b>';ins.style.display='none';bar.style.display='flex'}
+// Indikator offline
+const off=document.getElementById('off'),cek=()=>off.style.display=navigator.onLine?'none':'grid';addEventListener('online',cek);addEventListener('offline',cek);cek();
+
+// ---- Izin Lokasi & Kamera: diminta di halaman induk ini agar muncul di "Setelan situs" dan diteruskan ke aplikasi di dalam frame ----
+(function(){
+  const bar=document.getElementById('izin'),t=document.getElementById('iz_t'),m=document.getElementById('iz_m'),b=document.getElementById('iz_b');
+  const status=async n=>{try{return (await navigator.permissions.query({name:n})).state}catch(e){return 'prompt'}};
+  async function cekIzin(){
+    const g=await status('geolocation'),c=await status('camera');
+    if(g==='granted'&&c==='granted'){bar.style.display='none';return}
+    bar.style.display='flex';
+    if(g==='denied'||c==='denied'){
+      t.textContent='Izin '+(g==='denied'?'lokasi':'kamera')+' diblokir';
+      m.innerHTML='Android: tekan lama ikon aplikasi > Info aplikasi > Izin, atau Chrome > ⋮ > Setelan > Setelan situs > Lokasi/Kamera > pilih situs ini > Izinkan. Lalu tekan Coba lagi.';
+      b.textContent='Coba lagi';
+    }else{t.textContent='Aktifkan izin absen';m.textContent='Lokasi dan kamera dibutuhkan untuk absen.';b.textContent='Izinkan'}
+  }
+  b.onclick=async()=>{
+    try{await new Promise((ok,no)=>navigator.geolocation.getCurrentPosition(ok,no,{enableHighAccuracy:true,timeout:15000}))}catch(e){}
+    try{const s=await navigator.mediaDevices.getUserMedia({video:true});s.getTracks().forEach(k=>k.stop())}catch(e){}
+    cekIzin();
+  };
+  cekIzin();
+  ['geolocation','camera'].forEach(n=>{try{navigator.permissions.query({name:n}).then(p=>p.onchange=cekIzin)}catch(e){}});
+})();
+</script>
+</body></html>
